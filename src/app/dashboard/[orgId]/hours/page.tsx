@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getMembership } from "@/lib/actions/org";
 import { isOfficer } from "@/lib/permissions";
 import { reviewHours, logHours } from "@/lib/actions/hours";
+import { ExportButtons } from "./ExportButtons";
 
 export default async function HoursPage({
   params,
@@ -52,6 +53,8 @@ export default async function HoursPage({
       <p className="mb-6 text-sm text-neutral-500">
         Approved total: <span className="font-medium">{myApprovedTotal._sum.hours ?? 0} hrs</span>
       </p>
+
+      <ExportButtons orgId={orgId} isOfficer={isOfficer(membership.role)} />
 
       <section className="mb-6 rounded border border-neutral-200 p-4">
         <h2 className="mb-2 font-medium">Log hours not tied to a specific event</h2>

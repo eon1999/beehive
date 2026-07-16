@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import { registerUser } from "@/lib/actions/auth";
 import { AuthError } from "next-auth";
 
@@ -8,6 +8,10 @@ async function signUpAction(formData: FormData) {
   try {
     await registerUser(formData);
   } catch (error) {
+    // registerUser() ends with signIn({ redirectTo: "/onboarding" }), which
+    // performs its redirect by throwing a NEXT_REDIRECT control-flow error.
+    // Without this, that error was caught below and treated as a failure.
+    unstable_rethrow(error);
     if (error instanceof AuthError) throw error;
     const message = error instanceof Error ? error.message : "Something went wrong.";
     redirect(`/signup?error=${encodeURIComponent(message)}`);

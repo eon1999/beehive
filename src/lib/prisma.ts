@@ -14,7 +14,15 @@ const globalForPrisma = globalThis as unknown as {
 
 const pool =
   globalForPrisma.pgPool ??
-  new Pool({ connectionString: process.env.DATABASE_URL });
+  new Pool({
+    connectionString: process.env.DATABASE_URL,
+    // This pool is cached on globalThis and survives Next.js dev-mode hot
+    // reloads, so it can sit idle for long stretches. Without TCP keepalive,
+    // an idle connection can go silently dead behind NAT/a firewall; the
+    // next query then hangs until Supabase's pooler times out server-side
+    // (surfaces as an EAUTHTIMEOUT/08006 FATAL error).
+    keepAlive: true,
+  });
 
 const adapter = new PrismaPg(pool);
 

@@ -8,6 +8,16 @@ export async function createOrganization(formData: FormData) {
   const session = await auth();
   if (!session?.user?.id) redirect("/signin");
 
+  // Ensure the user still exists in the database (handles case where DB was
+  // reset but session cookie persisted)
+  const user = await prisma.user.findUnique({ where: { id: session.user.id } });
+  if (!user) {
+    // User doesn't exist - sign them out and redirect to sign in
+    const { signOut } = await import("@/auth");
+    await signOut({ redirectTo: "/signin" });
+    throw new Error("Session invalid, please sign in again");
+  }
+
   const name = (formData.get("name") as string | null)?.trim();
   if (!name) throw new Error("Organization name is required.");
 

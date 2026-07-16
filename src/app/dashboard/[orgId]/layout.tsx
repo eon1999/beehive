@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getMembership } from "@/lib/actions/org";
 import { signOut } from "@/auth";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { isOfficer, ROLE_LABELS } from "@/lib/permissions";
 
 export default async function DashboardLayout({
   children,
@@ -14,6 +14,8 @@ export default async function DashboardLayout({
   const { orgId } = await params;
   const membership = await getMembership(orgId);
   if (!membership) notFound();
+
+  const officer = isOfficer(membership.role);
 
   async function signOutAction() {
     "use server";
@@ -39,6 +41,7 @@ export default async function DashboardLayout({
           <Link href={`/dashboard/${orgId}/events`}>Events</Link>
           <Link href={`/dashboard/${orgId}/hours`}>Hours</Link>
           <Link href={`/dashboard/${orgId}/roster`}>Roster</Link>
+          {officer && <Link href={`/dashboard/${orgId}/handoff`}>Handoff</Link>}
         </nav>
       </header>
       <main className="mx-auto max-w-4xl px-4 py-8">{children}</main>
