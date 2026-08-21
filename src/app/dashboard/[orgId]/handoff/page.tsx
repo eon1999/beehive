@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getMembership } from "@/lib/actions/org";
 import { isOfficer, ROLE_LABELS } from "@/lib/permissions";
 import { getHandoffData } from "@/lib/actions/handoff";
+import { ChecklistSection } from "@/components/ChecklistSection";
 
 export default async function HandoffPage({
   params,
@@ -14,177 +15,136 @@ export default async function HandoffPage({
 
   const data = await getHandoffData(orgId);
 
+  // Build successor role keys from actual roles in the org
+  const officerRoles = ["PRESIDENT", "VICE_PRESIDENT", "SECRETARY", "TREASURER", "OFFICER"] as const;
+  const successorRoles = officerRoles.map((roleKey) => {
+    const assignment = data.successorAssignments.find((a) => a.roleKey === roleKey);
+    const successor = assignment?.successorId
+      ? data.memberStats.find((m) => m.id === assignment.successorId)
+      : null;
+    return {
+      key: roleKey,
+      label: ROLE_LABELS[roleKey] || roleKey,
+      assignedName: successor?.name,
+      assignedId: successor?.id,
+    };
+  });
+
+  // Member options for dropdown (all members)
+  const memberOptions = data.memberStats.map((m) => ({
+    value: m.id,
+    label: m.name,
+  }));
+
+  const apiBase = `/api/handoff/${orgId}`;
+
   return (
-    <div className="max-w-6xl">
-      <div className="mb-6">
-        <h1 className="mb-1 text-xl font-semibold">Officer Handoff Summary</h1>
-        <p className="text-sm text-neutral-500">
-          {data.orgName} &middot; Generated {new Date(data.generatedAt).toLocaleDateString()} &middot;
-          Period: {data.period.from} to {data.period.to}
+    <div className="float-in max-w-4xl space-y-5.5">
+      {/* Header */}
+      <div className="mb-2">
+        <h1 className="text-page-title-lg mb-1.5">Officer handoff</h1>
+        <p className="text-body-sm text-hive-text-secondary">
+          Wrap up the term and get the next officers set up before you go.
         </p>
       </div>
 
-      {/* Quick Stats */}
-      <div className="mb-8 grid gap-4 sm:grid-cols-4">
-        <div className="rounded border border-neutral-200 p-4">
-          <p className="text-2xl font-semibold">{data.totalMembers}</p>
-          <p className="text-sm text-neutral-500">Total Members</p>
-        </div>
-        <div className="rounded border border-neutral-200 p-4">
-          <p className="text-2xl font-semibold">{data.totalEvents}</p>
-          <p className="text-sm text-neutral-500">Events (Last Year)</p>
-        </div>
-        <div className="rounded border border-neutral-200 p-4">
-          <p className="text-2xl font-semibold">{data.totalApprovedHours.toFixed(1)}</p>
-          <p className="text-sm text-neutral-500">Approved Hours</p>
-        </div>
-        <div className="rounded border border-neutral-200 p-4">
-          <p className="text-2xl font-semibold">{data.reliableDrivers.length}</p>
-          <p className="text-sm text-neutral-500">Reliable Drivers</p>
-        </div>
-      </div>
+      {/* Transition Checklist */}
+      <ChecklistSection
+        items={data.checklistItems.map((item) => ({
+          id: item.id,
+          label: item.label,
+          done: item.done,
+        }))}
+        onToggle={(itemId, done) =>
+          fetch(`${apiBase}/checklist`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ itemId, done }),
+          })
+        }
+        onAdd={(label) =>
+          fetch(`${apiBase}/checklist`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ label }),
+          })
+        }
+        onDelete={(itemId) =>
+          fetch(`${apiBase}/checklist/${itemId}`, { method: "DELETE" })
+        }
+      />
 
-      {/* Top Volunteers */}
-      <section className="mb-8 rounded border border-neutral-200 p-4">
-        <h2 className="mb-3 font-medium">Top Volunteers (by Approved Hours)</h2>
-        <ul className="flex flex-col gap-2">
-          {data.topVolunteers.map((v, i) => (
-            <li key={v.id} className="flex items-center justify-between text-sm">
-              <span className="flex items-center gap-2">
-                <span className="text-neutral-400">#{i + 1}</span>
-                <span className="font-medium">{v.name}</span>
-                <span className="text-neutral-500">({ROLE_LABELS[v.role]})</span>
-              </span>
-              <span className="font-medium text-green-600">{v.approvedHours.toFixed(1)} hrs</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      {/* Reliable Drivers */}
-      <section className="mb-8 rounded border border-neutral-200 p-4">
-        <h2 className="mb-3 font-medium">Reliable Drivers (2+ events driven)</h2>
-        {data.reliableDrivers.length > 0 ? (
-          <ul className="flex flex-col gap-2">
-            {data.reliableDrivers.map((d) => (
-              <li key={d.id} className="flex items-center justify-between text-sm">
-                <span className="flex items-center gap-2">
-                  <span className="font-medium">{d.name}</span>
-                  <span className="text-neutral-500">({d.vehicleSeats ?? "?"} seats)</span>
-                </span>
-                <span className="text-neutral-600">{d.timesDriven} times driven</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-neutral-400">No members with 2+ drives yet.</p>
-        )}
-      </section>
-
-      {/* Frequent No-Shows */}
-      <section className="mb-8 rounded border border-neutral-200 p-4">
-        <h2 className="mb-3 font-medium">Frequent No-Shows (2+ missed events)</h2>
-        {data.frequentNoShows.length > 0 ? (
-          <ul className="flex flex-col gap-2">
-            {data.frequentNoShows.map((n) => (
-              <li key={n.id} className="flex items-center justify-between text-sm">
-                <span className="font-medium">{n.name}</span>
-                <span className="text-red-600">{n.noShowCount} no-shows</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-neutral-400">No members with 2+ no-shows.</p>
-        )}
-      </section>
-
-      {/* Officer Notes */}
-      <section className="mb-8 rounded border border-neutral-200 p-4">
-        <h2 className="mb-3 font-medium">Officer Notes on Members</h2>
-        {data.memberStats
-          .filter((m) => m.officerNotes)
-          .map((m) => (
-            <div key={m.id} className="mb-3 rounded border border-neutral-200 p-3">
-              <p className="font-medium">{m.name} <span className="text-sm text-neutral-500">({ROLE_LABELS[m.role]})</span></p>
-              <p className="mt-1 text-sm text-neutral-600">{m.officerNotes}</p>
+      {/* Assign Successors */}
+      <section className="card-lg p-5.5">
+        <h2 className="text-card-title mb-3.5">Assign successors</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {successorRoles.map((role) => (
+            <div key={role.key}>
+              <label
+                htmlFor={`successor-${role.key}`}
+                className="form-label"
+              >
+                Next {role.label}
+              </label>
+              <select
+                id={`successor-${role.key}`}
+                className="select"
+                defaultValue={role.assignedId || ""}
+                aria-label={`Select next ${role.label}`}
+                onChange={(e) => {
+                  const successorId = e.target.value || null;
+                  fetch(`${apiBase}/successor`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ roleKey: role.key, successorId }),
+                  });
+                }}
+              >
+                <option value="">Not selected</option>
+                {memberOptions.map((member) => (
+                  <option key={member.value} value={member.value}>
+                    {member.label}
+                  </option>
+                ))}
+              </select>
+              {role.assignedName && (
+                <p className="text-body-xs text-hive-accent-deep mt-1">
+                  Currently: {role.assignedName}
+                </p>
+              )}
             </div>
           ))}
-        {data.memberStats.every((m) => !m.officerNotes) && (
-          <p className="text-sm text-neutral-400">No officer notes recorded.</p>
-        )}
-      </section>
-
-      {/* Past Events Summary */}
-      <section className="mb-8">
-        <h2 className="mb-3 text-lg font-medium">Past Events (Last Year)</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-neutral-500 border-b border-neutral-200">
-                <th className="pb-2 pr-4">Date</th>
-                <th className="pb-2 pr-4">Event</th>
-                <th className="pb-2 pr-4">Location</th>
-                <th className="pb-2 pr-4">RSVPs</th>
-                <th className="pb-2 pr-4">Attended</th>
-                <th className="pb-2">No-Shows</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.eventSummary.length === 0 ? (
-                <tr>
-                  <td className="py-4 text-center text-neutral-400" colSpan={6}>
-                    No past events in the last year
-                  </td>
-                </tr>
-              ) : (
-                data.eventSummary.map((e) => (
-                  <tr key={e.id} className="border-b border-neutral-100">
-                    <td className="py-2 pr-4">{e.date}</td>
-                    <td className="py-2 pr-4 font-medium">{e.title}</td>
-                    <td className="py-2 pr-4 text-neutral-500">{e.location ?? "&mdash;"}</td>
-                    <td className="py-2 pr-4">{e.rsvpCount}</td>
-                    <td className="py-2 pr-4">{e.attendedCount}</td>
-                    <td className="py-2">{e.noShowCount > 0 ? <span className="text-red-600">{e.noShowCount}</span> : 0}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
         </div>
       </section>
 
-      {/* All Member Details */}
-      <section>
-        <h2 className="mb-3 text-lg font-medium">All Members Detail</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-neutral-500 border-b border-neutral-200">
-                <th className="pb-2 pr-4">Member</th>
-                <th className="pb-2 pr-4">Role</th>
-                <th className="pb-2 pr-4">Approved Hrs</th>
-                <th className="pb-2 pr-4">Attended</th>
-                <th className="pb-2 pr-4">RSVP&rsquo;d</th>
-                <th className="pb-2 pr-4">No-Shows</th>
-                <th className="pb-2 pr-4">Drives</th>
-                <th className="pb-2 pr-4">Vehicle</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.memberStats.map((m) => (
-                <tr key={m.id} className="border-b border-neutral-100">
-                  <td className="py-2 pr-4">{m.name}</td>
-                  <td className="py-2 pr-4">{ROLE_LABELS[m.role]}</td>
-                  <td className="py-2 pr-4">{m.approvedHours.toFixed(1)}</td>
-                  <td className="py-2 pr-4">{m.eventsAttended}</td>
-                  <td className="py-2 pr-4">{m.eventsRsvpd}</td>
-                  <td className="py-2 pr-4">{m.noShowCount > 0 ? <span className="text-red-600">{m.noShowCount}</span> : 0}</td>
-                  <td className="py-2 pr-4">{m.timesDriven}</td>
-                  <td className="py-2 pr-4">{m.hasVehicle ? `${m.vehicleSeats ?? "?"} seats` : "&mdash;"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {/* Summary Stats */}
+      <section className="card-lg p-5.5">
+        <h2 className="text-card-title mb-3.5">Term summary</h2>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+          <div className="p-3 bg-hive-bg-row-hover rounded-[10px]">
+            <p className="text-2xl font-bold text-hive-text-primary">
+              {data.totalMembers}
+            </p>
+            <p className="text-body-xs text-hive-text-tertiary">Total members</p>
+          </div>
+          <div className="p-3 bg-hive-bg-row-hover rounded-[10px]">
+            <p className="text-2xl font-bold text-hive-text-primary">
+              {data.totalEvents}
+            </p>
+            <p className="text-body-xs text-hive-text-tertiary">Events held</p>
+          </div>
+          <div className="p-3 bg-hive-bg-row-hover rounded-[10px]">
+            <p className="text-2xl font-bold text-hive-text-primary">
+              {data.totalApprovedHours.toFixed(1)}
+            </p>
+            <p className="text-body-xs text-hive-text-tertiary">Approved hours</p>
+          </div>
+          <div className="p-3 bg-hive-bg-row-hover rounded-[10px]">
+            <p className="text-2xl font-bold text-hive-text-primary">
+              {data.checklistItems.filter((i) => i.done).length} / {data.checklistItems.length}
+            </p>
+            <p className="text-body-xs text-hive-text-tertiary">Checklist complete</p>
+          </div>
         </div>
       </section>
     </div>

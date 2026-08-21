@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { signIn } from "@/auth";
 import { AuthError } from "next-auth";
+import { Logo } from "@/components/Logo";
 
 async function signInAction(formData: FormData) {
   "use server";
@@ -27,43 +28,58 @@ export default async function SignInPage({
   const { error } = await searchParams;
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4">
-      <h1 className="mb-1 text-2xl font-semibold">Sign in to Beehive</h1>
-      <p className="mb-6 text-sm text-neutral-500">
-        Don&apos;t have an account?{" "}
-        <Link href="/signup" className="underline">
-          Create one
-        </Link>
-      </p>
+    <div className="min-h-screen bg-hive-bg flex items-center justify-center px-4">
+      <div className="w-full max-w-sm">
+        {/* Logo */}
+        <div className="flex justify-center mb-8">
+          <Logo size="lg" variant="gradient" />
+        </div>
 
-      {error && (
-        <p className="mb-4 rounded bg-red-50 px-3 py-2 text-sm text-red-700">
-          Incorrect email or password.
-        </p>
-      )}
+        <div className="bg-white rounded-[22px] p-8 border border-hive-line" style={{ boxShadow: "0 0 0 1px rgba(42,38,32,0.05), 0 4px 20px rgba(42,38,32,0.1)" }}>
+          <h1 className="text-page-title text-center mb-2">Welcome back</h1>
+          <p className="text-body-sm text-hive-text-secondary text-center mb-8">
+            Sign in to your Beehive account
+          </p>
 
-      <form action={signInAction} className="flex flex-col gap-3">
-        <input
-          name="email"
-          type="email"
-          placeholder="Email"
-          required
-          className="rounded border border-neutral-300 px-3 py-2"
-        />
-        <input
-          name="password"
-          type="password"
-          placeholder="Password"
-          required
-          className="rounded border border-neutral-300 px-3 py-2"
-        />
-        <button
-          type="submit"
-          className="rounded bg-neutral-900 px-3 py-2 text-white hover:bg-neutral-700"
-        >
-          Sign in
-        </button>
-      </form>
+          {error && (
+            <p className="mb-6 p-3 rounded-lg bg-hive-status-danger-bg text-hive-status-danger text-body-sm text-center">
+              Incorrect email or password.
+            </p>
+          )}
+
+          <form action={signInAction} className="flex flex-col gap-4">
+            <input
+              name="email"
+              type="email"
+              placeholder="Email"
+              required
+              className="input"
+              autoComplete="email"
+            />
+            <input
+              name="password"
+              type="password"
+              placeholder="Password"
+              required
+              className="input"
+              autoComplete="current-password"
+            />
+            <button
+              type="submit"
+              className="btn-primary py-3.5 text-[15px]"
+            >
+              Sign in
+            </button>
+          </form>
+
+          <p className="mt-6 text-center text-body-sm text-hive-text-secondary">
+            Don&apos;t have an account?{" "}
+            <Link href="/signup" className="font-bold text-hive-accent-deep hover:underline">
+              Create one
+            </Link>
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

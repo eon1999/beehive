@@ -11,7 +11,8 @@ export async function getHandoffData(orgId: string) {
   }
 
   const now = new Date();
-  const oneYearAgo = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
+  const oneYearAgo = new Date(now);
+  oneYearAgo.setFullYear(now.getFullYear() - 1);
 
   // Get past events from the last year
   const pastEvents = await prisma.event.findMany({
@@ -19,7 +20,11 @@ export async function getHandoffData(orgId: string) {
       organizationId: orgId,
       startsAt: { lt: now, gte: oneYearAgo },
     },
-    include: {
+    select: {
+      id: true,
+      title: true,
+      location: true,
+      startsAt: true,
       rsvps: { include: { membership: { include: { user: true } } } },
       attendance: { include: { membership: { include: { user: true } } } },
       _count: { select: { rsvps: true, attendance: true } },
@@ -36,11 +41,9 @@ export async function getHandoffData(orgId: string) {
       carDriven: { where: { event: { startsAt: { lt: now } } } },
       rsvps: {
         where: { status: "GOING", event: { startsAt: { lt: now } } },
-        include: { event: true },
       },
       attendance: {
         where: { checkedIn: true, event: { startsAt: { lt: now } } },
-        include: { event: true },
       },
     },
     orderBy: { createdAt: "asc" },
@@ -101,6 +104,19 @@ export async function getHandoffData(orgId: string) {
     noShowCount: e.rsvps.filter((r) => r.status === "GOING").length - e._count.attendance,
   }));
 
+  // Get handoff checklist items
+  const checklistItems = await prisma.handoffChecklistItem.findMany({
+    where: { organizationId: orgId },
+    orderBy: { sortOrder: "asc" },
+    select: { id: true, label: true, done: true, sortOrder: true },
+  });
+
+  // Get successor assignments
+  const successorAssignments = await prisma.successorAssignment.findMany({
+    where: { organizationId: orgId },
+    select: { roleKey: true, successorId: true },
+  });
+
   return {
     orgName: membership.organization.name,
     generatedAt: now.toISOString(),
@@ -116,7 +132,99 @@ export async function getHandoffData(orgId: string) {
     totalMembers: members.length,
     totalEvents: pastEvents.length,
     totalApprovedHours: memberStats.reduce((sum, m) => sum + m.approvedHours, 0),
+    checklistItems,
+    successorAssignments,
   };
+}
+
+export async function upsertChecklistItem(
+  orgId: string,
+  itemId: string | null,
+  label: string,
+  done?: boolean,
+  sortOrder?: number
+) {
+  const membership = await getMembership(orgId);
+  if (!membership || !isOfficer(membership.role)) {
+    throw new Error("Only officers can manage the handoff checklist.");
+  }
+
+  if (itemId) {
+    return prisma.handoffChecklistItem.update({
+      where: { id: itemId },
+      data: {
+        ...(label !== undefined && { label }),
+        ...(done !== undefined && { done }),
+        ...(sortOrder !== undefined && { sortOrder }),
+      },
+    });
+  }
+
+  // Create new item - get max sortOrder + 1
+  const maxOrder = await prisma.handoffChecklistItem.aggregate({
+    where: { organizationId: orgId },
+    _max: { sortOrder: true },
+  });
+  const newSortOrder = (maxOrder._max.sortOrder ?? -1) + 1;
+
+  return prisma.handoffChecklistItem.create({
+    data: {
+      label,
+      done: done ?? false,
+      sortOrder: sortOrder ?? newSortOrder,
+      organizationId: orgId,
+    },
+  });
+}
+
+export async function deleteChecklistItem(orgId: string, itemId: string) {
+  const membership = await getMembership(orgId);
+  if (!membership || !isOfficer(membership.role)) {
+    throw new Error("Only officers can manage the handoff checklist.");
+  }
+
+  return prisma.handoffChecklistItem.delete({
+    where: { id: itemId },
+  });
+}
+
+export async function reorderChecklistItems(orgId: string, itemIds: string[]) {
+  const membership = await getMembership(orgId);
+  if (!membership || !isOfficer(membership.role)) {
+    throw new Error("Only officers can manage the handoff checklist.");
+  }
+
+  const updates = itemIds.map((id, index) =>
+    prisma.handoffChecklistItem.update({
+      where: { id },
+      data: { sortOrder: index },
+    })
+  );
+  return prisma.$transaction(updates);
+}
+
+export async function upsertSuccessorAssignment(
+  orgId: string,
+  roleKey: string,
+  successorId: string | null
+) {
+  const membership = await getMembership(orgId);
+  if (!membership || !isOfficer(membership.role)) {
+    throw new Error("Only officers can assign successors.");
+  }
+
+  if (successorId) {
+    return prisma.successorAssignment.upsert({
+      where: { organizationId_roleKey: { organizationId: orgId, roleKey } },
+      update: { successorId },
+      create: { organizationId: orgId, roleKey, successorId },
+    });
+  } else {
+    // If successorId is null, delete the assignment
+    return prisma.successorAssignment.delete({
+      where: { organizationId_roleKey: { organizationId: orgId, roleKey } },
+    });
+  }
 }
 
 export type HandoffData = Awaited<ReturnType<typeof getHandoffData>>;

@@ -92,8 +92,10 @@ model Organization {
   description String?
   inviteCode  String  @unique @default(cuid())
 
-  memberships Membership[]
-  events      Event[]
+  memberships              Membership[]
+  events                   Event[]
+  handoffChecklistItems    HandoffChecklistItem[]
+  successorAssignments     SuccessorAssignment[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -133,6 +135,7 @@ model Event {
   startsAt    DateTime
   endsAt      DateTime?
   capacity    Int?
+  category    String?  @default("Environment")
 
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -212,4 +215,32 @@ model CarpoolAssignment {
   createdAt DateTime @default(now())
 
   @@unique([eventId, riderMembershipId])
+}
+
+// Officer handoff checklist items (per organization)
+model HandoffChecklistItem {
+  id            String   @id @default(cuid())
+  label         String
+  done          Boolean  @default(false)
+  sortOrder     Int      @default(0)
+  organizationId String
+  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([organizationId, sortOrder])
+}
+
+// Successor assignments for officer roles (per organization)
+model SuccessorAssignment {
+  id             String     @id @default(cuid())
+  roleKey        String     // "president", "vice_president", "secretary", "treasurer", "officer"
+  successorId    String?    // membership ID of the assigned successor (nullable if not assigned yet)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@unique([organizationId, roleKey])
+  @@index([organizationId])
 }

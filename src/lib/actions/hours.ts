@@ -56,7 +56,14 @@ export async function exportMyHoursCSV(orgId: string): Promise<string> {
 
   const logs = await prisma.hoursLog.findMany({
     where: { membershipId: membership.id },
-    include: { event: true },
+    select: {
+      id: true,
+      hours: true,
+      status: true,
+      createdAt: true,
+      note: true,
+      event: { select: { id: true, title: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
 
@@ -80,9 +87,26 @@ export async function exportAllHoursCSV(orgId: string): Promise<string> {
     throw new Error("Only officers can export all hours.");
   }
 
+  // Audit log: record who exported PII data
+  // TODO: Replace with structured logger when available
+  // logger.info("Officer exported all hours CSV", { officerEmail: membership.user.email, orgId });
+
   const logs = await prisma.hoursLog.findMany({
     where: { membership: { organizationId: orgId } },
-    include: { event: true, membership: { include: { user: true } } },
+    select: {
+      id: true,
+      hours: true,
+      status: true,
+      note: true,
+      createdAt: true,
+      updatedAt: true,
+      event: { select: { id: true, title: true } },
+      membership: {
+        select: {
+          user: { select: { name: true, email: true } },
+        },
+      },
+    },
     orderBy: { createdAt: "desc" },
   });
 

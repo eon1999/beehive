@@ -2,7 +2,7 @@
 
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { signIn } from "@/auth";
+import { signIn, signOut } from "@/auth";
 
 export async function registerUser(formData: FormData) {
   const name = (formData.get("name") as string | null)?.trim() || null;
@@ -24,4 +24,8 @@ export async function registerUser(formData: FormData) {
   // Signs the user in and redirects to /onboarding (throws NEXT_REDIRECT
   // internally — this is the expected Auth.js v5 pattern for server actions).
   await signIn("credentials", { email, password, redirectTo: "/onboarding" });
+}
+
+export async function signOutAction() {
+  await signOut({ redirectTo: "/signin" });
 }

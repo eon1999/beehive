@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { registerUser } from "@/lib/actions/auth";
 import { AuthError } from "next-auth";
+import { Logo } from "@/components/Logo";
 
 async function signUpAction(formData: FormData) {
   "use server";
@@ -27,31 +28,35 @@ export default async function SignUpPage({
 
   return (
     <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4">
-      <h1 className="mb-1 text-2xl font-semibold">Create your Beehive account</h1>
-      <p className="mb-6 text-sm text-neutral-500">
-        Already have one?{" "}
-        <Link href="/signin" className="underline">
-          Sign in
-        </Link>
-      </p>
+      <div className="mb-8 text-center">
+        <div className="flex justify-center mb-4">
+          <Logo size="lg" variant="gradient" />
+        </div>
+        <h1 className="mt-4 mb-1 text-page-title">Create your Beehive account</h1>
+      </div>
 
+      <div className="bg-white rounded-[22px] p-8 border border-hive-line" style={{ boxShadow: "0 0 0 1px rgba(42,38,32,0.05), 0 4px 20px rgba(42,38,32,0.1)" }}>
       {error && (
-        <p className="mb-4 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        <p className="mb-4 rounded bg-hive-status-danger-bg px-3 py-2 text-body-sm text-hive-status-danger text-center">
+          {error}
+        </p>
       )}
 
-      <form action={signUpAction} className="flex flex-col gap-3">
+      <form action={signUpAction} className="flex flex-col gap-4">
         <input
           name="name"
           placeholder="Full name"
           required
-          className="rounded border border-neutral-300 px-3 py-2"
+          className="input"
+          autoComplete="name"
         />
         <input
           name="email"
           type="email"
           placeholder="Email"
           required
-          className="rounded border border-neutral-300 px-3 py-2"
+          className="input"
+          autoComplete="email"
         />
         <input
           name="password"
@@ -59,15 +64,24 @@ export default async function SignUpPage({
           placeholder="Password (min 8 characters)"
           required
           minLength={8}
-          className="rounded border border-neutral-300 px-3 py-2"
+          className="input"
+          autoComplete="new-password"
         />
         <button
           type="submit"
-          className="rounded bg-neutral-900 px-3 py-2 text-white hover:bg-neutral-700"
+          className="btn-primary py-3.5 text-[15px]"
         >
           Create account
         </button>
       </form>
+
+      <p className="mt-6 text-center text-body-sm text-hive-text-secondary">
+        Already have an account?{" "}
+        <Link href="/signin" className="font-bold text-hive-accent-deep hover:underline">
+          Sign in
+        </Link>
+      </p>
+      </div>
     </div>
   );
 }
